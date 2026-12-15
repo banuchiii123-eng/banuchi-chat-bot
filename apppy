@@ -1,0 +1,96 @@
+import json
+import os
+import re
+from io import BytesIO
+
+import streamlit as st
+from groq import Groq
+from pypdf import PdfReader
+from pptx import Presentation
+from pptx.dml.color import RGBColor
+from pptx.util import Inches, Pt
+
+
+# ----------------------------- App configuration -----------------------------
+st.set_page_config(
+    page_title="Banuchi Chat Bot",
+    page_icon="🤖",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
+
+MODEL_NAME = "openai/gpt-oss-20b"
+SUBJECTS = [
+    "General",
+    "Mathematics",
+    "Physics",
+    "Chemistry",
+    "Biology",
+    "Computer Science",
+    "English",
+    "History",
+    "Economics",
+    "Business",
+]
+
+st.markdown(
+    """
+    <style>
+    .stApp { background: #0b1020; }
+    [data-testid="stSidebar"] { background: #111a2e; }
+    .hero {
+        padding: 1.4rem 1.6rem; border-radius: 18px;
+        background: linear-gradient(120deg, #172554, #312e81, #4c1d95);
+        border: 1px solid rgba(255,255,255,.12); margin-bottom: 1.2rem;
+    }
+    .hero h1 { color: white; margin: 0; font-size: 2.25rem; }
+    .hero p { color: #dbeafe; margin: .45rem 0 0 0; }
+    div[data-testid="stChatMessage"] {
+        border: 1px solid rgba(148,163,184,.16); border-radius: 14px;
+    }
+    .small-note { color: #94a3b8; font-size: .88rem; }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+st.markdown(
+    """
+    <div class="hero">
+      <h1>🤖 Banuchi Chat Bot</h1>
+      <p>Your AI study partner, PDF assistant and presentation maker.</p>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+
+# ----------------------------- Session state ---------------------------------
+defaults = {
+    "chat_history": [],
+    "pdf_text": "",
+    "pdf_name": "",
+    "presentation_bytes": None,
+    "presentation_name": "Banuchi_Presentation.pptx",
+}
+for key, value in defaults.items():
+    if key not in st.session_state:
+        st.session_state[key] = value
+
+
+# ----------------------------- Sidebar ---------------------------------------
+with st.sidebar:
+    st.title("⚙️ Banuchi Settings")
+    mode = st.radio(
+        "Choose a feature",
+        ["Simple Chatbot", "Upload PDF & Ask Q", "Presentation Maker"],
+    )
+    st.divider()
+
+    subject = st.selectbox("Select Subject", SUBJECTS)
+    if subject == "General":
+        custom_subject = st.text_input("Custom subject (optional)", placeholder="e.g. Forex trading")
+        if custom_subject.strip():
+            subject = custom_subject.strip()
+
+    difficulty = st.select_slider(
